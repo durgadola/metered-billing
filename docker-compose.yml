@@ -1,0 +1,52 @@
+version: "3.9"
+
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      DJANGO_SECRET_KEY: "change-me-in-production-use-long-random-string"
+      API_KEY_SECRET: "change-me-api-key-hmac-secret"
+      WEBHOOK_SECRET: "change-me-webhook-secret"
+      OPS_TOKEN: "ops-dev-token-change-me"
+      DEBUG: "true"
+      DB_PATH: "/app/data/db.sqlite3"
+    volumes:
+      - sqlite_data:/app/data
+    command: >
+      sh -c "python manage.py migrate &&
+             python manage.py seed &&
+             python manage.py runserver 0.0.0.0:8000"
+
+  scheduler:
+    build: ./backend
+    environment:
+      DJANGO_SECRET_KEY: "change-me-in-production-use-long-random-string"
+      API_KEY_SECRET: "change-me-api-key-hmac-secret"
+      WEBHOOK_SECRET: "change-me-webhook-secret"
+      OPS_TOKEN: "ops-dev-token-change-me"
+      DEBUG: "true"
+      DB_PATH: "/app/data/db.sqlite3"
+    volumes:
+      - sqlite_data:/app/data
+    depends_on:
+      - backend
+    # Run aggregation every 15 min; invoice job daily at midnight (simplified as every 60s check)
+    command: >
+      sh -c "sleep 10 &&
+             while true; do
+               python manage.py run_jobs aggregate;
+               sleep 900;
+             done"
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+volumes:
+  sqlite_data:
